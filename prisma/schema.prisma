@@ -1,0 +1,292 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String         @id @default(cuid())
+  nama             String
+  email            String         @unique
+  noHp             String
+  passwordHash     String
+  role             String         @default("CUSTOMER") // SUPER_ADMIN | ADMIN_PRODUK | ADMIN_PESANAN | CUSTOMER
+  status           String         @default("AKTIF") // AKTIF | BLOKIR
+  foto             String?
+  alamatJson       String         @default("[]")
+  twoFactorEnabled Boolean        @default(false)
+  otpCode          String?
+  otpExpiresAt     DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  cart           Cart?
+  orders         Order[]
+  reviews        Review[]
+  notifications  Notification[]
+  stockHistories StockHistory[]
+  products       Product[]
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  nama      String
+  slug      String     @unique
+  parentId  String?
+  status    String     @default("AKTIF") // AKTIF | NONAKTIF
+  createdAt DateTime   @default(now())
+
+  parent   Category?  @relation("CategorySub", fields: [parentId], references: [id])
+  children Category[] @relation("CategorySub")
+  products Product[]
+  vouchers Voucher[]
+}
+
+model Product {
+  id          String           @id @default(cuid())
+  nama        String
+  slug        String           @unique
+  sku         String           @unique
+  categoryId  String
+  deskripsi   String
+  satuan      String           @default("gram")
+  gambar      String
+  status      String           @default("AKTIF") // AKTIF | NONAKTIF
+  isNew       Boolean          @default(false)
+  isFeatured  Boolean          @default(false)
+  deletedAt   DateTime?
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  category  Category         @relation(fields: [categoryId], references: [id])
+  createdBy User?            @relation(fields: [createdById], references: [id])
+  variants  ProductVariant[]
+  reviews   Review[]
+  vouchers  Voucher[]
+
+  @@index([categoryId])
+  @@index([status, deletedAt])
+}
+
+model ProductVariant {
+  id                String         @id @default(cuid())
+  productId         String
+  namaVarian        String
+  sku               String         @unique
+  harga             Int
+  hargaCoret        Int?
+  stok              Int            @default(0)
+  reservedStok      Int            @default(0)
+  lowStockThreshold Int            @default(5)
+  tierPricingJson   String         @default("[]")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockHistories StockHistory[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+
+  @@index([productId])
+}
+
+model StockHistory {
+  id             String         @id @default(cuid())
+  variantId      String
+  jenisPerubahan String         // MASUK | KELUAR | RESERVASI | PELEPASAN | RETUR | KOREKSI
+  jumlah         Int
+  alasan         String
+  waktu          DateTime       @default(now())
+  adminId        String?
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  admin   User?          @relation(fields: [adminId], references: [id])
+
+  @@index([variantId, waktu])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  updatedAt DateTime   @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+}
+
+model CartItem {
+  id             String         @id @default(cuid())
+  cartId         String
+  variantId      String
+  qty            Int            @default(1)
+  namaPemesan    String?
+  outletTujuan   String?
+  catatanPesanan String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([cartId])
+}
+
+model Order {
+  id               String               @id @default(cuid())
+  orderNumber      String               @unique
+  userId           String
+  namaPemesan      String
+  outletTujuan     String
+  catatanPesanan   String
+  status           String               @default("MENUNGGU_PEMBAYARAN")
+  subtotal         Int
+  biayaLayanan     Int                  @default(0)
+  diskon           Int                  @default(0)
+  voucherCode      String?
+  total            Int
+  paymentExpiresAt DateTime
+  cancelReason     String?
+  catatanAdmin     String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id])
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+  formatLogs    OrderFormatLog[]
+  payments      Payment[]
+  reviews       Review[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id             String         @id @default(cuid())
+  orderId        String
+  variantId      String
+  productName    String
+  variantName    String
+  sku            String
+  qty            Int
+  hargaSatuan    Int
+  subtotal       Int
+  namaPemesan    String
+  outletTujuan   String
+  catatanPesanan String
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([orderId])
+}
+
+model OrderStatusHistory {
+  id         String   @id @default(cuid())
+  orderId    String
+  status     String
+  keterangan String
+  actorType  String   // ADMIN | CUSTOMER | SYSTEM
+  actorName  String
+  waktu      DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, waktu])
+}
+
+model OrderFormatLog {
+  id            String   @id @default(cuid())
+  orderId       String
+  oldFormatJson String
+  newFormatJson String
+  adminName     String
+  alasan        String
+  waktu         DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, waktu])
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  orderId      String
+  metode       String   // VA_BCA | VA_MANDIRI | VA_BNI | QRIS | OVO | DANA | GOPAY | SHOPEEPAY | KARTU | TRANSFER_MANUAL
+  gatewayRefId String   @unique
+  jumlah       Int
+  status       String   @default("PENDING") // PENDING | PAID | FAILED | EXPIRED | REFUND_PROCESSING | REFUNDED
+  catatan      String?
+  waktu        DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  productId    String
+  userId       String
+  orderId      String
+  rating       Int
+  komentar     String
+  balasanAdmin String?
+  status       String   @default("TAMPIL") // TAMPIL | SEMBUNYI
+  createdAt    DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+  order   Order   @relation(fields: [orderId], references: [id])
+
+  @@unique([productId, userId, orderId])
+  @@index([productId, status])
+}
+
+model Voucher {
+  id            String    @id @default(cuid())
+  kode          String    @unique
+  jenisDiskon   String    // PERSENTASE | NOMINAL
+  nilai         Int
+  minPembelian  Int       @default(0)
+  kuota         Int       @default(100)
+  terpakai      Int       @default(0)
+  berlakuDari   DateTime
+  berlakuSampai DateTime
+  categoryId    String?
+  productId     String?
+  status        String    @default("AKTIF") // AKTIF | NONAKTIF
+  createdAt     DateTime  @default(now())
+
+  category Category? @relation(fields: [categoryId], references: [id])
+  product  Product?  @relation(fields: [productId], references: [id])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  tipe        String
+  judul       String
+  isi         String
+  kanal       String   @default("IN_APP") // IN_APP | EMAIL_LOG
+  statusBaca  Boolean  @default(false)
+  orderNumber String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, statusBaca, createdAt])
+}
+
+model SystemSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  valueJson String
+  updatedAt DateTime @updatedAt
+}

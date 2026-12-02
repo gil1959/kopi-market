@@ -1,0 +1,25 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+
+# env files
+.env
+.env*.local
+
+# logs and caches
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# sqlite journal temp files (keep prisma/dev.db tracked for zero-DB Vercel demo)
+prisma/dev.db-journal
+prisma/dev.db-wal
+prisma/dev.db-shm
